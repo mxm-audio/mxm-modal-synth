@@ -1,6 +1,6 @@
 //! The cards and every parameter's binding.
 //!
-//! Each card is a `mxm_ui::tree` (`plans/plan-layout-tree.md`): [`card`] describes its body once,
+//! Each card is a `mxm_ui::tree`: [`card`] describes its body once,
 //! and that one description is both measured — its floor and its height — and drawn, leaf by leaf,
 //! through the bindings below ([`paint`]). Nothing is typed and nothing is drawn to learn a size.
 //!

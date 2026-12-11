@@ -101,7 +101,7 @@ impl mxm_editor::Panel for MxmModalSynthApp {
 
 /// Every paging item, each floor **computed from its card's tree** in `ui`'s fonts: the tree's
 /// narrowest plus the card's chrome, each card exactly as wide as that floor (its ceiling is its
-/// floor, `plans/plan-editor-standard.md` A1).
+/// floor).
 pub fn page_items(ui: &Ui, params: &ModalSynthParams) -> Vec<mxm_ui::paging::Item<'static>> {
     use mxm_ui::{flow::Card as FlowCard, paging::Item, paging::Key};
     CARDS
