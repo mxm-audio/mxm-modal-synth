@@ -19,7 +19,7 @@ pub mod route_rows;
 use std::{collections::HashMap, sync::Arc};
 
 use egui::Ui;
-use mxm_ui::{space::SPACE_5, theme::Tokens};
+use mxm_ui::{space::GUTTER, theme::Tokens};
 use nice_plug::{context::gui::GuiContext, prelude::*};
 
 use self::cards::CARDS;
@@ -29,10 +29,9 @@ pub use mxm_preset::PresetUi;
 
 /// The opening frame, **the quarter-4K budget hugged**: the panel laid out at the budget, every
 /// page's slack taken away, which is every card on one page. Measured by
-/// `proof::the_opening_size_is_the_budget_hugged`, which fails with the size to take, not chosen;
-/// held ten points inside that check's gutter, so the one page keeps a little more than a hair of
-/// room (`proof::the_window_opens_on_one_page_with_every_card`).
-const REFERENCE: (u32, u32) = (1821, 1080);
+/// `proof::the_opening_size_is_the_budget_hugged`, which fails with the size to take, not chosen
+/// (`proof::the_window_opens_on_one_page_with_every_card`).
+const REFERENCE: (u32, u32) = (1725, 858);
 /// The narrowest window: the wider of the widest card with the shell's two gutters and the app bar
 /// at its last compact step. Held by `proof::the_app_bar_holds_in_the_minimum_window` and
 /// `proof::card_inventory_and_the_minimum_hold_the_widest_card`.
@@ -186,7 +185,7 @@ pub fn panel(
         .frame(
             egui::Frame::new()
                 .fill(tokens.canvas)
-                .inner_margin(egui::Margin::same(SPACE_5 as i8)),
+                .inner_margin(egui::Margin::same(GUTTER as i8)),
         )
         .show(ui, |ui| {
             if *view == mxm_ui::paging::PARAMETERS {

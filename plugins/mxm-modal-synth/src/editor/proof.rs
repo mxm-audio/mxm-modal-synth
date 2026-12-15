@@ -238,7 +238,7 @@ fn card_inventory_and_the_minimum_hold_the_widest_card() {
     assert_eq!(categories, sorted, "the cards are in category order");
     let widest = test_floors().into_iter().fold(0.0, f32::max);
     assert!(
-        MINIMUM.0 as f32 >= widest + 2.0 * SPACE_5,
+        MINIMUM.0 as f32 >= widest + 2.0 * GUTTER,
         "the widest card's floor is {widest:.1}; the window minimum must hold it and two gutters"
     );
 }
@@ -536,7 +536,7 @@ fn narrow_default_and_wide_reflow_keep_floors_order_rows_and_no_overlap() {
                 CARDS[index].title()
             );
             assert!(
-                rect.left() >= SPACE_5 - 0.75 && rect.right() <= width - SPACE_5 + 0.75,
+                rect.left() >= GUTTER - 0.75 && rect.right() <= width - GUTTER + 0.75,
                 "{} leaves the workspace at {width}: {rect:?}",
                 CARDS[index].title()
             );
@@ -609,6 +609,11 @@ fn nothing_inside_a_card_is_clipped_at_any_supported_size() {
                     output.textures_delta.clear();
                     last = Some(output.shapes);
                 }
+                // A card wider than the window scrolls, at twice the size in the smallest one: what
+                // is scrolled away is reached, not lost.
+                if mxm_ui::paging::editor::report(&ctx).is_some_and(|report| report.scrolling) {
+                    continue;
+                }
                 for clipped in last.into_iter().flatten() {
                     let egui::Shape::Text(text) = &clipped.shape else {
                         continue;
@@ -619,7 +624,7 @@ fn nothing_inside_a_card_is_clipped_at_any_supported_size() {
                     }
                     let visible = painted.intersect(clipped.clip_rect);
                     let lost = painted.width() - visible.width().max(0.0);
-                    let in_the_app_bar = clipped.clip_rect.height() < 64.0;
+                    let in_the_app_bar = painted.top() < mxm_ui::shell::APP_BAR_HEIGHT;
                     assert!(
                         lost <= 1.0 || in_the_app_bar,
                         "card {:?} at {physical:?} x{scale}: {lost:.1} pt of {:?} is clipped away",

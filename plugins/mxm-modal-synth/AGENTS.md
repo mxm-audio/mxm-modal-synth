@@ -140,9 +140,8 @@ every parameter's binding), `editor/route_rows.rs` (the slots as rows), `editor/
   reads `route_rows::FULL`, disabled, and offers nothing. **`‹ modulate ›` is a cursor stop** under
   a key of its own (`route_rows::modulate_key`, `mxm_ui::navigation::at`): MENU opens its list, ↑ ↓
   and Enter pick; the cursor's coverage lists it while it offers a source.
-- **It opens on one page with every card**: `REFERENCE` (1821 × 1080) is the budget hugged
-  (`the_opening_size_is_the_budget_hugged`), ten points wider than that check's figure
-  (`the_window_opens_on_one_page_with_every_card`). A card after the LFOs holds at most five
+- **It opens on one page with every card**: `REFERENCE` is the budget hugged
+  (`the_opening_size_is_the_budget_hugged`, `the_window_opens_on_one_page_with_every_card`). A card after the LFOs holds at most five
   target lines, so the second row stays under the first, the envelopes' six. `MINIMUM` is the app bar's last compact step.
 - Step laws: Coarse and Bend range `Semitones`, the rest their own. Every knob is Standard.
 - CC 118 asks for an expander this editor has not got: taken, and nothing changes. CC 119's 127 is
