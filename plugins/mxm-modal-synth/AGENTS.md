@@ -134,15 +134,20 @@ every parameter's binding), `editor/route_rows.rs` (the slots as rows), `editor/
   control is the collection's, through `mxm_params::binding`; a painted name drops what its card
   says, the parameter's name stays the host's.
 - **A route slot is a row on the card of its target** (`Card::targets`: each of the 40 on one card,
-  the card of what it moves), the drum machine's shape: the target's line offers `‹ modulate ›`; a
-  choice takes a free slot in one bracketed gesture, one this target had first, else
-  `Routes::first_free`. **A slot not in use is on no card.** With all sixteen in use every line
-  reads `route_rows::FULL`, disabled, and offers nothing. **`‹ modulate ›` is a cursor stop** under
-  a key of its own (`route_rows::modulate_key`, `mxm_ui::navigation::at`): MENU opens its list, ↑ ↓
-  and Enter pick; the cursor's coverage lists it while it offers a source.
+  the card of what it moves): adding a source lives on each modulatable control's tucked bare `+`
+  trigger (`route_rows::trigger_on_knob`, `trigger_on_fader`, `trigger_at_bottom`) or, for targets
+  without a control on their card (*Amplitude*, *Pan*, *Strength*, envelope *Time/Trigger/Input*),
+  a compact wrap strip (`route_rows::chip`). Choosing a source takes a free slot in one bracketed
+  gesture, one this target had first, else `Routes::first_free`, and reveals the target's bordered
+  group (title-only header + rows) at the bottom of the card. **An unrouted target takes zero
+  vertical space** while its card reserves `route_rows::min_width`. **A slot not in use is on no
+  card.** Once all sixteen slots are in use every `+` trigger is disabled. **Each `+` is a cursor
+  stop** under `route_rows::modulate_key` (`mxm_ui::navigation::at`) while it offers a source:
+  arrows reach it, OPEN (`Enter`) or MENU opens its list with the first source focused, ↑ ↓ and
+  Enter pick.
 - **It opens on one page with every card**: `REFERENCE` is the budget hugged
-  (`the_opening_size_is_the_budget_hugged`, `the_window_opens_on_one_page_with_every_card`). A card after the LFOs holds at most five
-  target lines, so the second row stays under the first, the envelopes' six. `MINIMUM` is the app bar's last compact step.
+  (`the_opening_size_is_the_budget_hugged`, `the_window_opens_on_one_page_with_every_card`).
+  `MINIMUM` is the app bar's last compact step.
 - Step laws: Coarse and Bend range `Semitones`, the rest their own. Every knob is Standard.
 - CC 118 asks for an expander this editor has not got: taken, and nothing changes. CC 119's 127 is
   the developer Parameters list, every parameter by its full name.

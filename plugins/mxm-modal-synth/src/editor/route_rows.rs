@@ -12,10 +12,10 @@
 
 use std::collections::HashMap;
 
-use egui::Ui;
+use egui::{Rect, Ui};
 use mxm_modal_synth_dsp::{Offer, SLOTS, Source, Target};
-use mxm_ui::control::{self, ParamView, Steps, Wheel};
-use mxm_ui::space::SPACE_2;
+use mxm_ui::control::{self, ParamView, Size, Steps, Wheel};
+use mxm_ui::space::{MIN_TARGET, SPACE_2};
 use mxm_ui::theme::Tokens;
 use nice_plug::prelude::*;
 
@@ -177,35 +177,52 @@ fn row_size(ui: &Ui, source: SourceChoice, widest: &str) -> egui::Vec2 {
     )
 }
 
-/// **What a target's routes occupy, without drawing them**: at their narrowest the widest row any
-/// source could draw, or the target's line whichever thing it says; their height as the patch
-/// stands — the line alone, or the group of the line and a row for each slot in use. The
-/// collection's own stack's rule (`mxm_modulation_params::ui::stack_size`), over the slots.
+/// The minimum card width needed to hold a route box for `target` without widening when the
+/// first route is added.
+#[must_use]
+pub fn min_width(ui: &Ui, routes: &Routes, target: Target) -> f32 {
+    let inset = 2.0 * mxm_ui::tree::GROUP_INSET;
+    let amount: &dyn ErasedParam = &routes.route1.amount;
+    let widest = control::widest_value(|n| amount.format(n as f32));
+    let title = ui
+        .painter()
+        .layout_no_wrap(
+            panel_name(target).to_owned(),
+            egui::TextStyle::Body.resolve(ui.style()),
+            egui::Color32::PLACEHOLDER,
+        )
+        .size()
+        .x;
+    let widest_row = Source::ALL
+        .iter()
+        .map(|source| row_size(ui, SourceChoice(Some(*source)), &widest).x)
+        .fold(0.0, f32::max);
+    widest_row.max(title) + inset
+}
+
+/// **What a target's active routes occupy, without drawing them**: `x` is [`min_width`]; `y` is
+/// `0.0` when nothing is routed and the bordered group (title + rows) when at least one slot is.
 #[must_use]
 pub fn size(ui: &Ui, routes: &Routes, target: Target) -> egui::Vec2 {
     let inset = 2.0 * mxm_ui::tree::GROUP_INSET;
     let amount: &dyn ErasedParam = &routes.route1.amount;
     let widest = control::widest_value(|n| amount.format(n as f32));
-    let line = control::selector_size(ui, panel_name(target), &[MODULATE, FULL]);
-    let widest_row = Source::ALL
-        .iter()
-        .map(|source| row_size(ui, SourceChoice(Some(*source)), &widest).x)
-        .fold(0.0, f32::max);
-    let width = (widest_row.max(line.x) + inset).max(line.x);
+    let width = min_width(ui, routes, target);
     let all = routes.all();
     let rows: Vec<f32> = routes_on(routes, target)
         .into_iter()
         .map(|r| row_size(ui, all[r].source.value(), &widest).y)
         .collect();
     let height = if rows.is_empty() {
-        line.y
+        0.0
     } else {
-        inset + line.y + SPACE_2 + rows.iter().sum::<f32>() + SPACE_2 * (rows.len() - 1) as f32
+        inset + MIN_TARGET + SPACE_2 + rows.iter().sum::<f32>() + SPACE_2 * (rows.len() - 1) as f32
     };
     egui::Vec2::new(width, height)
 }
 
-/// One target's routes: its line, and with a slot in use a group of the line and its rows.
+/// One target's active routes: nothing when no slot targets it, and the bordered group (title-only
+/// header + rows) when at least one does.
 pub fn stack(
     ui: &mut Ui,
     tokens: &Tokens,
@@ -215,75 +232,194 @@ pub fn stack(
     entries: &mut HashMap<&'static str, Option<String>>,
 ) {
     let on = routes_on(routes, target);
-    let offered = offered(routes, target);
     if on.is_empty() {
-        line(ui, tokens, routes, target, &offered, setter);
-    } else {
-        mxm_ui::shell::group(ui, tokens, |ui| {
-            line(ui, tokens, routes, target, &offered, setter);
-            for r in on {
-                row(ui, tokens, routes.all()[r], r, target, setter, entries);
-            }
+        return;
+    }
+    mxm_ui::shell::group(ui, tokens, |ui| {
+        ui.horizontal(|ui| {
+            ui.set_min_height(MIN_TARGET);
+            ui.label(egui::RichText::new(panel_name(target)).color(tokens.text_primary));
         });
+        for r in on {
+            row(ui, tokens, routes.all()[r], r, target, setter, entries);
+        }
+    });
+}
+
+fn trigger_parts(
+    routes: &Routes,
+    target: Target,
+) -> (Vec<Source>, Vec<&'static str>, usize, Option<String>) {
+    let active = routes_on(routes, target).len();
+    let offered = offered(routes, target);
+    let labels: Vec<&'static str> = offered
+        .iter()
+        .map(|source| SourceChoice(Some(*source)).name())
+        .collect();
+    let reason = offered.is_empty().then(|| {
+        if free_slot(routes, target).is_none() {
+            FULL_DESCRIPTION.to_owned()
+        } else {
+            format!(
+                "Every source that can move {} already does.",
+                canonical(target)
+            )
+        }
+    });
+    (offered, labels, active, reason)
+}
+
+/// Tucked bare `+` trigger on a knob leaf's `rect`.
+pub fn trigger_on_knob(
+    ui: &mut Ui,
+    tokens: &Tokens,
+    knob_rect: Rect,
+    size: Size,
+    routes: &Routes,
+    target: Target,
+    setter: &ParamSetter<'_>,
+) {
+    let rect = control::knob_mod_rect(ui, knob_rect, size);
+    let (offered, labels, active, reason) = trigger_parts(routes, target);
+    let chosen = if offered.is_empty() {
+        control::mod_trigger_in(
+            ui,
+            tokens,
+            rect,
+            canonical(target),
+            &labels,
+            active,
+            reason.as_deref(),
+        )
+    } else {
+        mxm_ui::navigation::at(ui, &modulate_key(target), |ui| {
+            control::mod_trigger_in(
+                ui,
+                tokens,
+                rect,
+                canonical(target),
+                &labels,
+                active,
+                reason.as_deref(),
+            )
+        })
+    };
+    if let Some(index) = chosen {
+        add(routes, target, offered[index], setter);
     }
 }
 
-/// The target's line: its name and `‹ modulate ›`, offering the sources it can still take; **once
-/// all sixteen slots are in use it says so**, `‹ all 16 in use ›`, and offers nothing. With a slot
-/// free and every source that can move it already on it, `‹ modulate ›` is disabled.
-fn line(
+/// Tucked bare `+` trigger on a vertical fader leaf's `rect`.
+pub fn trigger_on_fader(
+    ui: &mut Ui,
+    tokens: &Tokens,
+    fader_rect: Rect,
+    routes: &Routes,
+    target: Target,
+    setter: &ParamSetter<'_>,
+) {
+    let rect = control::fader_mod_rect(ui, fader_rect);
+    let (offered, labels, active, reason) = trigger_parts(routes, target);
+    let chosen = if offered.is_empty() {
+        control::mod_trigger_in(
+            ui,
+            tokens,
+            rect,
+            canonical(target),
+            &labels,
+            active,
+            reason.as_deref(),
+        )
+    } else {
+        mxm_ui::navigation::at(ui, &modulate_key(target), |ui| {
+            control::mod_trigger_in(
+                ui,
+                tokens,
+                rect,
+                canonical(target),
+                &labels,
+                active,
+                reason.as_deref(),
+            )
+        })
+    };
+    if let Some(index) = chosen {
+        add(routes, target, offered[index], setter);
+    }
+}
+
+/// Tucked bare `+` trigger bottom-aligned inside `rect`, beside a toggle or segmented switch.
+pub fn trigger_at_bottom(
+    ui: &mut Ui,
+    tokens: &Tokens,
+    rect: Rect,
+    routes: &Routes,
+    target: Target,
+    setter: &ParamSetter<'_>,
+) {
+    let (offered, labels, active, reason) = trigger_parts(routes, target);
+    let chosen = if offered.is_empty() {
+        control::mod_trigger_bottom(
+            ui,
+            tokens,
+            rect,
+            canonical(target),
+            &labels,
+            active,
+            reason.as_deref(),
+        )
+    } else {
+        mxm_ui::navigation::at(ui, &modulate_key(target), |ui| {
+            control::mod_trigger_bottom(
+                ui,
+                tokens,
+                rect,
+                canonical(target),
+                &labels,
+                active,
+                reason.as_deref(),
+            )
+        })
+    };
+    if let Some(index) = chosen {
+        add(routes, target, offered[index], setter);
+    }
+}
+
+/// Compact inline trigger (`<panel>+`) for a modulation target without a control on its card.
+pub fn chip(
     ui: &mut Ui,
     tokens: &Tokens,
     routes: &Routes,
     target: Target,
-    offered: &[Source],
     setter: &ParamSetter<'_>,
 ) {
-    let panel = panel_name(target);
-    let name = canonical(target);
-    if offered.is_empty() {
-        let full = free_slot(routes, target).is_none();
-        let description = format!("Every source that can move {name} already does.");
-        ui.add_enabled_ui(false, |ui| {
-            let mut chosen = 0usize;
-            control::selector_named(
-                ui,
-                tokens,
-                panel,
-                name,
-                &[if full { FULL } else { MODULATE }],
-                &mut chosen,
-                None,
-                None,
-                if full { FULL_DESCRIPTION } else { &description },
-            );
-        });
-        return;
-    }
-    let labels: Vec<&str> = std::iter::once(MODULATE)
-        .chain(
-            offered
-                .iter()
-                .map(|source| SourceChoice(Some(*source)).name()),
-        )
-        .collect();
-    let mut chosen = 0usize;
-    let description = format!("Adds a modulation source to {name}.");
-    let changed = mxm_ui::navigation::at(ui, &modulate_key(target), |ui| {
-        control::selector_named(
+    let (offered, labels, active, reason) = trigger_parts(routes, target);
+    let chosen = if offered.is_empty() {
+        control::mod_chip(
             ui,
             tokens,
-            panel,
-            name,
+            panel_name(target),
+            canonical(target),
             &labels,
-            &mut chosen,
-            None,
-            Some(0),
-            &description,
+            active,
+            reason.as_deref(),
         )
-    });
-    if changed && chosen > 0 {
-        add(routes, target, offered[chosen - 1], setter);
+    } else {
+        mxm_ui::navigation::at(ui, &modulate_key(target), |ui| {
+            control::mod_chip(
+                ui,
+                tokens,
+                panel_name(target),
+                canonical(target),
+                &labels,
+                active,
+                reason.as_deref(),
+            )
+        })
+    };
+    if let Some(index) = chosen {
+        add(routes, target, offered[index], setter);
     }
 }
 

@@ -9,7 +9,7 @@ use std::{
 };
 
 use egui::{Rect, ThemePreference, vec2};
-use kittest::{By, Queryable};
+use kittest::{By, NodeT, Queryable};
 use mxm_modal_synth_dsp::{Source, Target};
 use mxm_plugin_test::keyboard_checks::{self, Job, OUT, VALUE, key_of};
 use mxm_plugin_test::{opening_size, paging_checks, tree_checks};
@@ -940,25 +940,54 @@ fn painted_words(params: &ModalSynthParams, card: Card) -> Vec<String> {
 /// **Once all sixteen slots are in use, a card says so**: every target's line reads
 /// `‹ all 16 in use ›` where it offered `‹ modulate ›`, and each slot in use is a row named by its
 /// source on the card of its target.
+/// Once all sixteen route slots are in use, every target's `+` trigger is disabled (offering no
+/// more sources), while active route rows remain visible and read their sources.
 #[test]
 fn once_every_slot_is_in_use_a_card_says_so() {
-    let params = ModalSynthParams::default();
-    let words = painted_words(&params, Card::Resonator);
-    assert!(words.iter().any(|w| w == route_rows::MODULATE));
-    assert!(!words.iter().any(|w| w == route_rows::FULL));
+    let params = Arc::new(ModalSynthParams::default());
+    let telemetry = Arc::new(Telemetry::default());
+    let host = Arc::new(ApplyingHost::default());
+    let mut harness = editor_harness(
+        Arc::clone(&params),
+        Arc::clone(&telemetry),
+        Arc::clone(&host),
+        reference(),
+    );
+    harness.run_steps(4);
+    mxm_ui::paging::editor::request_card(
+        &harness.ctx,
+        mxm_ui::paging::Key(index_of(Card::Resonator) as u64),
+    );
+    harness.run_steps(4);
+    assert!(
+        !harness
+            .get(
+                By::new()
+                    .label("Add modulation to Brightness")
+                    .role(egui::accesskit::Role::Button)
+            )
+            .accesskit_node()
+            .is_disabled(),
+        "at Init, Brightness's + trigger is enabled"
+    );
 
     present_every_route(&params);
-    for card in [Card::Resonator, Card::Envelope(1), Card::Voice] {
-        let words = painted_words(&params, card);
-        assert!(
-            words.iter().any(|w| w == route_rows::FULL),
-            "{} says the slots are full: {words:?}",
-            card.title()
+    for (card, label) in [
+        (Card::Resonator, "Add modulation to Brightness"),
+        (Card::Voice, "Add modulation to Pan"),
+        (Card::Envelope(1), "Add modulation to Env 2 rise"),
+    ] {
+        mxm_ui::paging::editor::request_card(
+            &harness.ctx,
+            mxm_ui::paging::Key(index_of(card) as u64),
         );
+        harness.run_steps(4);
         assert!(
-            !words.iter().any(|w| w == route_rows::MODULATE),
-            "{} offers nothing more",
-            card.title()
+            harness
+                .get(By::new().label(label).role(egui::accesskit::Role::Button))
+                .accesskit_node()
+                .is_disabled(),
+            "{label} is disabled once all sixteen slots are in use"
         );
     }
     // Brightness's one slot is a row painted as its source.
@@ -1221,9 +1250,9 @@ fn a_switch_a_toggle_a_knob_and_volume_each_emit_one_balanced_gesture() {
     host.assert_gesture("Volume");
 }
 
-/// **A route is added from the keyboard**: the cursor on a target's `‹ modulate ›`, MENU opens its
-/// list, ↓ and Enter pick its first source, and the free slot is written in one gesture, as a click
-/// on the row would write it.
+/// **A route is added from the keyboard**: the cursor on a target's `+` trigger (either a chip or
+/// a knob's tucked `+`), MENU or Enter opens its source list with the first source focused, and
+/// Enter (or ↓ + Enter) writes the free slot in one gesture, as a click on the row would.
 #[test]
 fn a_route_is_added_from_the_keyboard() {
     let params = Arc::new(ModalSynthParams::default());
@@ -1236,19 +1265,17 @@ fn a_route_is_added_from_the_keyboard() {
         reference(),
     );
     harness.run_steps(3);
-    // `‹ modulate ›` on Pan's line, on the Voice card.
+    // Pan's `+` chip on the Voice card: MENU + Enter picks its first source.
     harness
         .get(
             By::new()
-                .label("Pan: modulate")
-                .role(egui::accesskit::Role::ComboBox),
+                .label("Add modulation to Pan")
+                .role(egui::accesskit::Role::Button),
         )
         .focus();
     harness.run_steps(2);
     harness.key_press(key_of(keyboard_checks::MENU));
     harness.run_steps(3);
-    harness.key_press(egui::Key::ArrowDown);
-    harness.run_steps(2);
     harness.key_press(egui::Key::Enter);
     harness.run_steps(3);
     let first = route_rows::offered(&ModalSynthParams::default().routes, Target::Pan)[0];
@@ -1267,6 +1294,41 @@ fn a_route_is_added_from_the_keyboard() {
         .flat_map(|action| names.map(|name| (action, name.to_owned())))
         .collect();
     assert_eq!(host.calls(), expected);
+    host.clear();
+
+    // Tucked `+` on the Brightness knob: bring Resonator into view, click Brightness so the
+    // cursor lands on it, step right onto its tucked `+`, press Enter (OPEN), step down to the
+    // second source, and press Enter.
+    mxm_ui::paging::editor::request_card(
+        &harness.ctx,
+        mxm_ui::paging::Key(index_of(Card::Resonator) as u64),
+    );
+    harness.run_steps(4);
+    harness
+        .get(
+            By::new()
+                .label("Brightness")
+                .role(egui::accesskit::Role::Slider),
+        )
+        .click();
+    harness.run_steps(2);
+    harness.key_press(egui::Key::ArrowRight);
+    harness.run_steps(2);
+    harness.key_press(egui::Key::Enter);
+    harness.run_steps(3);
+    harness.key_press(egui::Key::ArrowDown);
+    harness.run_steps(2);
+    harness.key_press(egui::Key::Enter);
+    harness.run_steps(3);
+    let second = route_rows::offered(&ModalSynthParams::default().routes, Target::Brightness)[1];
+    assert_eq!(
+        params.routes.route2.source.value(),
+        SourceChoice(Some(second))
+    );
+    assert_eq!(
+        params.routes.route2.target.value(),
+        TargetChoice(Some(Target::Brightness))
+    );
 }
 
 /// **A route row's remove is one write**: the source off, the target and the depth kept.
